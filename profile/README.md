@@ -1,50 +1,28 @@
 # Swift Microservices
 
-Packages for running Swift services: microservices or a monolith, over gRPC, HTTP, or both, with
-agent skills for building those services and the SwiftUI apps that call them.
+Packages and agent skills for Swift server backends, with an agent skill for the SwiftUI apps that
+call them.
 
-The packages build on grpc-swift 2, Hummingbird, PostgresNIO, and swift-operation-context to
-provide transaction boundaries, credential authentication, and caller identity carried with each
-call.
-
-Each package has a focused dependency set. A service links only what it uses: gRPC interceptors
-for a gRPC service, HTTP middleware for an HTTP application, and the core persistence and
-authentication abstractions for domain code.
+The packages give a backend its transaction boundary. Use cases run inside transactions without
+importing a database driver, and PostgreSQL row-level security isolates one caller from another.
 
 ## Packages
 
 | Package | What it offers | Built on |
 | --- | --- | --- |
-| [swift-operation-context](https://github.com/swift-microservices/swift-operation-context) | Typed, task-scoped propagation of identity, credentials, and other operation values | Swift standard library |
 | [swift-persistence](https://github.com/swift-microservices/swift-persistence) | Transaction boundaries that give each unit of work the repositories it needs | Swift standard library |
-| [swift-persistence-postgres](https://github.com/swift-microservices/swift-persistence-postgres) | PostgreSQL transactions with per-transaction settings for row-level security | postgres-nio, swift-operation-context |
-| [swift-authentication](https://github.com/swift-microservices/swift-authentication) | Credential authentication and caller identity carried with the call | swift-operation-context |
-| [swift-authentication-jwt](https://github.com/swift-microservices/swift-authentication-jwt) | JWT issuance and verification | jwt-kit |
-| [swift-authentication-grpc](https://github.com/swift-microservices/swift-authentication-grpc) | User bearer authentication and token propagation for gRPC | grpc-swift-2 |
-| [swift-authentication-hummingbird](https://github.com/swift-microservices/swift-authentication-hummingbird) | Authentication middleware for Hummingbird | hummingbird-auth |
+| [swift-persistence-postgres](https://github.com/swift-microservices/swift-persistence-postgres) | PostgreSQL transactions with per-transaction settings for row-level security | postgres-nio |
 
 ## How they fit
 
-**Operation context** provides a shared container for library-owned, type-safe values. Scoped
-bindings propagate through Swift structured concurrency, allowing child tasks to inherit an
-operation's context. Libraries define their own keys and remain responsible for authentication,
-authorization, and applying database settings.
-
 **Persistence** keeps use cases independent of the database driver. A use case declares the
 repository scope it needs, and the driver supplies those repositories inside a transaction.
-The PostgreSQL integration carries caller-specific settings into the transaction so database
-row-level security policies can enforce tenant isolation.
+Returning commits the transaction, and throwing rolls it back and rethrows the same error.
 
-**Authentication** proves who is calling and carries that identity through the request.
-JWT support issues and verifies user tokens; transport integrations authenticate incoming
-requests and propagate the original token to downstream user operations. Each receiving service
-verifies the token, while the owning use case makes authorization decisions.
-
-**Service security** uses mTLS for service-to-service connections. Backend services verify their
-peers with trusted certificates, and gateways expose only the intended public and user operations.
-Separate public, user, and internal RPCs keep those boundaries clear: public operations validate
-their required credentials or proofs, user operations authenticate the caller, and internal
-operations rely on trusted service peers while enforcing domain invariants.
+**PostgreSQL** is the driver. `PostgresDatabase` runs each unit of work in a transaction over a
+PostgresNIO `PostgresClient`. Settings bound to the current task with `withPostgresSettings` are
+applied to every transaction that task runs, so row-level security policies see who is calling.
+Repositories use PostgresNIO directly.
 
 ## CI and delivery
 
@@ -59,7 +37,7 @@ hand for a commit staging ran.
 ## Conventions
 
 - Packages use modern Swift and strict concurrency, and support Linux, including the static Linux SDK.
-- Focused packages keep database drivers, token libraries, and transport frameworks out of domain code.
+- Focused packages keep database drivers out of domain code.
 - Every pull request carries one semver label, and releases follow from them, so consumers depend
   on versions.
 - CI tests every package on Swift 6.3, 6.4, and the nightly snapshots, on x86_64 and aarch64, with
@@ -73,13 +51,14 @@ See each repository for usage, contribution, and licensing details.
 
 ## Agent skills
 
-[swift-microservices-architect](https://github.com/swift-microservices/swift-microservices-architect-skill)
-is an agent skill that teaches coding agents to design, build, and review Swift server backends on
-these packages: gRPC services behind a Hummingbird gateway, one Swift package per service whose
-core imports no driver or transport, Postgres row-level security, mTLS between processes, and
-durable Temporal workflows. Ask for a plan, a service, an endpoint, or a review, and the agent
-answers with the same architecture, names, and code style every time. Its README covers
-installation.
+[swift-server-skills](https://github.com/swift-microservices/swift-server-skills) is a plugin of
+twelve agent skills that teach coding agents to design, build, review, and ship Swift server
+backends as modular monoliths: one package, one executable, and a module per area of the business.
+Each module's public API is its use case protocols, each module owns its data in Postgres under
+row-level security, and processes that write into several modules are durable Temporal workflows.
+The stack is Hummingbird, Postgres, Temporal and, where a cache is needed, Valkey. Ask for a plan,
+a module, an endpoint, or a review, and the agent answers with the same architecture, names, and
+code style every time. Its README covers installation.
 
 [swiftui-architect](https://github.com/swift-microservices/swiftui-architect-skill) is an agent
 skill that teaches coding agents to design, build, and review modular SwiftUI apps: one Swift
@@ -88,3 +67,13 @@ enforces, `@Observable` view models under Swift 6 strict concurrency, and native
 navigation between features that never import each other. Ask for a feature, a screen, a link
 between two features, a move into packages, or a review, and the agent answers with the same
 structure, names, and shapes every time. Its README covers installation.
+
+## Archived packages
+
+These packages are archived and read-only. Their releases still resolve, so builds that depend on
+them keep working:
+[swift-operation-context](https://github.com/swift-microservices/swift-operation-context),
+[swift-authentication](https://github.com/swift-microservices/swift-authentication),
+[swift-authentication-jwt](https://github.com/swift-microservices/swift-authentication-jwt),
+[swift-authentication-grpc](https://github.com/swift-microservices/swift-authentication-grpc), and
+[swift-authentication-hummingbird](https://github.com/swift-microservices/swift-authentication-hummingbird).
